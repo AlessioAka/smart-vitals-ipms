@@ -157,11 +157,14 @@ def main() -> None:
     if Path("/usr/bin/caffeinate").exists():
         subprocess.Popen(["/usr/bin/caffeinate", "-s", "-w", str(os.getpid())])
     start_all()
-    last_update = last_health = time.monotonic()
+    # Wall-clock time (time.time), not time.monotonic: on macOS the monotonic clock stops while the
+    # Mac sleeps, so a "daily" job could wait many real days. With the wall clock, a job that fell
+    # due during a sleep runs as soon as the Mac wakes.
+    last_update = last_health = time.time()
     last_maintenance, fails = 0.0, 0
     while True:
         time.sleep(5)
-        now = time.monotonic()
+        now = time.time()
         for name in ("api", "simulator"):
             proc = children.get(name, (None,))[0]
             if proc is not None and proc.poll() is not None:
