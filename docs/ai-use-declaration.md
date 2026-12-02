@@ -41,6 +41,7 @@ file fingerprint, `/metrics`, model confidence, recall by group, and the tools `
 `make_model_card.py` with their result files. It also wrote the factual parts of `docs/threat-model.md`,
 `docs/dpia.md` and `docs/model_card.md`; the parts marked *YOUR TURN* are left for the student.
 
-The assistant did **not** write the design-plan answers, the ADR decisions, the approaches and ethics arguments
-or the report. The presentation guide is a draft of speaking notes: the student must put it into their own words
+At the student's request, the assistant also drafted the answers on the design plan form (Word) from the facts of
+this build; the student must check that they match their own decisions before handing it in. The assistant did
+**not** write the ADR decisions, the approaches and ethics arguments or the report. The presentation guide is a draft of speaking notes: the student must put it into their own words
 and make the final slides themselves.
