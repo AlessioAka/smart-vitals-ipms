@@ -8,11 +8,12 @@ import pandas as pd
 
 from app.main import create_app
 from simulator.generator import make_patients, simulate
-from src import config, model as M
+from src import config, devicekeys, model as M
 from src.pipeline import FEATURES, clean_and_featurise
 
 PASSWORD = "test-password"
-DEVICE_KEY = "test-device-key"
+DEVICE_KEY = "test-device-key"          # the master key; each device's own key is made from it
+WHY = "agreed on the ward round"         # a reason for changing limits (Week 9: always required)
 _MODEL = None
 
 
@@ -36,12 +37,22 @@ def make_client(register=None):
     (tmp / "patients.json").write_text(json.dumps(register))
     app = create_app({"DB_PATH": str(tmp / "t.db"), "PATIENTS_PATH": str(tmp / "patients.json"),
                       "MODEL": small_model(), "DEVICE_KEY": DEVICE_KEY, "SECRET_KEY": "test-secret",
-                      "DEMO_PASSWORD": PASSWORD})
+                      "DEMO_PASSWORD": PASSWORD,
+                      # 1,000 PBKDF2 rounds instead of 1,000,000 so ~150 test apps do not take an hour to
+                      # hash passwords. tests/test_week10_security.py checks the real setting separately.
+                      "PASSWORD_ROUNDS": 1000})
     return app.test_client()
 
 
-def post(client, reading, key=DEVICE_KEY):
-    return client.post("/readings", json=reading, headers={"X-Device-Key": key})
+def device_headers(device_id, key=None):
+    """The two headers a device sends: who it is, and its own key (src/devicekeys.py)."""
+    return {"X-Device-Id": device_id, "X-Device-Key": key or devicekeys.key_for(DEVICE_KEY, device_id)}
+
+
+def post(client, reading, key=None, device=None):
+    """POST a reading as the device that belongs to the reading's patient (or as `device`)."""
+    device = device or (reading.get("patient_id") if isinstance(reading, dict) else None) or "P001"
+    return client.post("/readings", json=reading, headers=device_headers(device, key))
 
 
 def token(client, clinician_id="C01", password=PASSWORD):

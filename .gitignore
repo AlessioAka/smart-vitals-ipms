@@ -7,3 +7,4 @@ __pycache__/
 data/smart_vitals.db
 *.db
 .DS_Store
+data/research_export.csv

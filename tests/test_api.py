@@ -1,5 +1,5 @@
 """Week 8 contract: the same replies as the lecture examples (R2, R6, R9)."""
-from tests.helpers import auth, critical_reading, make_client, normal_reading, post
+from tests.helpers import device_headers, auth, critical_reading, make_client, normal_reading, post
 
 
 def test_health_ok_when_model_loaded():
@@ -35,7 +35,7 @@ def test_unknown_patient_is_404():
 
 def test_not_json_is_422_not_500():
     c = make_client()
-    r = c.post("/readings", data="hello", headers={"X-Device-Key": "test-device-key"})
+    r = c.post("/readings", data="hello", headers=device_headers("P001"))
     assert r.status_code == 422
 
 

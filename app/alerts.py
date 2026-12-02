@@ -32,6 +32,26 @@ def apply_thresholds(status: str, vitals: dict, thresholds: dict):
     return status, breaches
 
 
+# Week 9, "hybrid system": the model decides most cases, but a few values are so dangerous that
+# a plain rule ALWAYS pages, whatever the model says. The model probe (tools/probe_model.py)
+# found readings like these that the model under-called, because training rarely contained them.
+SAFETY_NET = [("spo2", 88, "SpO2"), ("systolic", 90, "systolic BP"), ("glucose", 70, "glucose")]
+
+
+def safety_net(vitals: dict) -> list:
+    """Sentences for every safety-net line crossed (an empty list if none)."""
+    return [f"{name} {vitals[v]} is below {line}: the safety net always pages"
+            for v, line, name in SAFETY_NET if vitals.get(v) is not None and vitals[v] < line]
+
+
+def alert_level(status: str) -> str:
+    """What the reading asks of the clinician (Week 9):
+    page   = come now (Critical: an alert is raised and escalates if nobody acknowledges it)
+    review = look at this patient on your next round (Warning; it shows on the dashboard, no alert)
+    none   = nothing to do."""
+    return {"Critical": "page", "Warning": "review"}.get(status, "none")
+
+
 def make_alert(patient, reading_id: str, timestamp: str, status: str, vitals: dict, reasons: list) -> dict:
     """The alert the assigned clinician receives."""
     return {

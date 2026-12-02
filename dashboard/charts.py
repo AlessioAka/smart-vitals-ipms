@@ -51,15 +51,28 @@ def with_gaps(times: list, values: list) -> tuple:
     return xs, ys
 
 
-def patient_chart(readings: list, thresholds: dict, has_diabetes: bool) -> bytes:
+def own_ranges(thresholds: dict) -> dict:
+    """{vital: (low, high)} for every vital where the clinician set BOTH limits (Week 9: the
+    patient's own normal range, drawn as a shaded band so "outside their normal" is visible)."""
+    return {v: (thresholds[f"{v}_low"], thresholds[f"{v}_high"])
+            for v in ("heart_rate", "systolic", "temperature", "glucose")
+            if f"{v}_low" in thresholds and f"{v}_high" in thresholds}
+
+
+def patient_chart(readings: list, thresholds: dict, has_diabetes: bool, alert_times=()) -> bytes:
     """PNG bytes: one small panel per vital sign."""
     panels = [p for p in PANELS if p[0] != "glucose" or has_diabetes]
     fig = Figure(figsize=(9, 2.0 * len(panels)))
     axes = fig.subplots(len(panels), 1, sharex=True, squeeze=False)[:, 0]
     times = [datetime.fromisoformat(r["ts"]) for r in readings]
     crit = [datetime.fromisoformat(r["ts"]) for r in readings if r["status"] == "Critical"]
+    bands = own_ranges(thresholds)
+    alerts = [datetime.fromisoformat(t) for t in alert_times]
 
     for ax, (key, title, cols) in zip(axes, panels):
+        for vital, (low, high) in bands.items():
+            if vital == cols[0]:
+                ax.axhspan(low, high, color=LIMIT, alpha=0.08, linewidth=0)
         for i, col in enumerate(cols):
             if any(r[col] is not None for r in readings):
                 ax.plot(*with_gaps(times, [r[col] for r in readings]), color=LINE if i == 0 else LINE_2,
@@ -84,9 +97,15 @@ def patient_chart(readings: list, thresholds: dict, has_diabetes: bool) -> bytes
             ax.spines[side].set_visible(False)
         if len(cols) > 1:
             ax.legend(fontsize=7, frameon=False, loc="upper right", ncol=2)
-    if crit:
-        axes[0].text(0.01, 1.02, "red bands = Critical readings", transform=axes[0].transAxes,
-                     fontsize=8, color=CRITICAL)
+    # Alert markers: a triangle on the top edge of the first panel at each alert time, so the
+    # clinician can see WHEN they were paged against what the vitals were doing.
+    for t in alerts:
+        axes[0].plot([t], [1.0], marker="v", markersize=8, color=CRITICAL, clip_on=False,
+                     transform=axes[0].get_xaxis_transform())
+    notes = (["red bands = Critical readings"] if crit else []) + (["▼ = alert sent"] if alerts else []) \
+        + (["shaded = this patient's own range"] if bands else [])
+    if notes:
+        axes[0].text(0.01, 1.04, " · ".join(notes), transform=axes[0].transAxes, fontsize=8, color=CRITICAL)
     if readings:
         axes[-1].xaxis.set_major_formatter(mdates.DateFormatter("%H:%M"))
     else:

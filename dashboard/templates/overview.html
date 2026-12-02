@@ -19,6 +19,7 @@
   <div class="kpi {{ 'crit' if kpis.escalated else ('warn' if kpis.open_alerts) }}"><div class="n">{{ kpis.open_alerts }}</div>
     <div class="l">Open alerts{% if kpis.escalated %} · <strong>{{ kpis.escalated }} escalated</strong>{% endif %}</div></div>
   <div class="kpi {{ 'warn' if kpis.signal_lost }}"><div class="n">{{ kpis.signal_lost }}</div><div class="l">Signal lost</div></div>
+  <div class="kpi {{ 'warn' if kpis.no_oxygen }}"><div class="n">{{ kpis.no_oxygen }}</div><div class="l">No oxygen data</div></div>
 </div>
 
 <div class="cols">
@@ -27,7 +28,7 @@
   <div class="card">
     <div class="card-head"><h2>Patients</h2><span class="tiny">Status = model output for the newest reading</span></div>
     <div class="table-wrap"><table>
-      <thead><tr><th>Patient</th><th>Status</th><th>Risk</th><th>HR</th><th>SpO2</th><th>BP</th><th>Temp</th><th>Last</th></tr></thead>
+      <thead><tr><th>Patient</th><th>Status</th><th>Action</th><th>Risk</th><th>HR</th><th>SpO2</th><th>BP</th><th>Temp</th><th>Last</th></tr></thead>
       <tbody>
       {% for r in rows %}
       <tr class="{{ 'row-crit' if r.status == 'Critical' else ('row-warn' if r.status == 'Warning') }}">
@@ -35,10 +36,15 @@
           <div class="tiny">{{ r.age }} y · {{ r.conditions }}</div></td>
         <td><span class="pill {{ 'nodata' if r.status == 'No data' else r.status }}">{{ r.status }}</span>
           {% if r.open_alert %}<div class="tiny" style="margin-top:3px">open alert</div>{% endif %}</td>
+        {# Week 9 hybrid alerting: what the status asks of you - page (come now), review (next round), none #}
+        <td><span class="level {{ r.level }}">{{ {'page': 'Page', 'review': 'Review', 'none': '–'}[r.level] }}</span></td>
         <td><span class="pill plain risk-{{ r.risk_group }}">{{ r.risk_group }}</span></td>
         {% set l = r.last or {} %}
         <td class="num">{{ l.heart_rate|vital('heart_rate') }}</td>
-        <td class="num">{{ l.spo2|vital('spo2') }}</td>
+        <td class="num">{{ l.spo2|vital('spo2') }}
+          {# Week 9: silence is a signal - a sensor that stops sending SpO2 is flagged, not shown as a calm dash #}
+          {% if r.no_oxygen %}<div class="lost" title="{{ '%.0f'|format(r.spo2_missing * 100) }} % of the last hour has no SpO2">⚠ No oxygen data</div>
+          {% elif r.spo2_missing %}<div class="tiny">{{ '%.0f'|format(r.spo2_missing * 100) }} % missing</div>{% endif %}</td>
         <td class="num">{{ l.systolic|vital('systolic') }}/{{ l.diastolic|vital('diastolic') }}</td>
         <td class="num">{{ l.temperature|vital('temperature') }}</td>
         <td class="num">{{ r.last_seen }}
@@ -46,7 +52,7 @@
           {% if r.signal_lost %}<div class="lost" title="No reading for {{ r.gap }} minutes">⚠ Signal lost {{ r.gap }} min</div>{% endif %}</td>
       </tr>
       {% else %}
-      <tr><td colspan="8" class="muted">No patients are assigned to you.</td></tr>
+      <tr><td colspan="9" class="muted">No patients are assigned to you.</td></tr>
       {% endfor %}
       </tbody>
     </table></div>
@@ -58,7 +64,19 @@
     <div class="card-head"><h2>Model health</h2>
       <span class="pill plain {{ {'stable':'Normal','watch':'Warning','shift':'Critical'}.get(health.drift_verdict, 'nodata') }}">Data drift: {{ health.drift_verdict }}</span></div>
     <p class="muted" style="margin-top:0">Serving model: <strong>{{ health.name }}</strong>
-      {% if health.recall_critical is not none %} · finds {{ '%.1f'|format(health.recall_critical * 100) }} % of Critical readings in patients it never saw (test set){% endif %}</p>
+      {% if health.recall_critical is not none %} · finds {{ '%.1f'|format(health.recall_critical * 100) }} % of Critical readings in patients it never saw (test set){% endif %}
+      {% if health.fingerprint %}<br><span class="tiny">File fingerprint (SHA-256) {{ health.fingerprint }}… checked before loading</span>{% endif %}</p>
+    {# Week 11 fairness: one overall number can hide a group the model fails #}
+    {% if health.subgroups %}
+    <div class="table-wrap"><table>
+      <thead><tr><th>Group (test patients)</th><th>Critical readings</th><th>Found by the model</th></tr></thead>
+      <tbody>{% for name, g in health.subgroups.items() %}
+        <tr><td>{{ name }}</td><td class="num">{{ g.n_critical }}</td>
+            <td class="num">{% if g.recall is not none %}<span class="{{ 'lost' if g.recall < 0.9 }}">{{ '%.1f'|format(g.recall * 100) }} %</span>{% else %}–{% endif %}</td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+    <p class="tiny" style="margin:6px 0 12px">From <code>tools/trust_scorecard.py</code>. Below 90 % is shown in red: the target is 90 % for every group, not just on average.</p>
+    {% endif %}
     {% if health.drift %}
     <div class="table-wrap"><table>
       <thead><tr><th>Vital</th><th>PSI</th><th>Verdict</th><th>Live values</th></tr></thead>

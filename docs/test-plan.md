@@ -23,8 +23,25 @@ Take a screenshot of each passing run for your report. The fault replays (T7–T
 | T16 | R9 | odd timestamps (time zone, space, date only) never cause a 500; negative history limit is clamped | test_api::test_timestamp_*, test_history_limit_* |
 | T17 | R2 | live mode: readings stamped with the current minute, unique ids per hour; default replay unchanged | test_live |
 | T18 | R8 | chart window is real time (1/3/6 h); missing readings and vitals are drawn as gaps, not bridged | test_charts |
+| T19 | R2 R4 R9 R10 | Week 9: app 2.0 `SpO2` reaches the history as `spo2` (end to end); unknown fields are 422; glucose mmol/L converted; safety net pages; Page/Review levels; a limit change needs a reason and is audited; missing-SpO2 share; chart band and alert markers | test_week9_contract |
+| T20 | R5 R7 | Week 10: JWT expiry, tampering and `alg: none` refused; log-out revokes; admin sees the access log but no patient data; a device may only send for its own patient; 5 failures pause an ID; TOTP matches RFC 6238; MFA blocks password-only log-in; own salt per account and ≥ 600,000 rounds; a changed model file is refused (503) | test_week10_security |
+| T21 | extra | Week 7 and 11: p50/p95/p99 from `/metrics`; confidence stored with every reading | test_week7_11_ops |
+| T22 | R7 extra | research export is k-anonymous and pseudonyms need the key; SCI arithmetic; the app 2.0 sender | test_tools |
+
+## Evidence written by scripts (run them, then screenshot or quote the result files)
+| Script | Result file | Week |
+|---|---|---|
+| `python tools/patient_clusters.py` | `docs/results/clusters.md`, `clusters.png` | 3 |
+| `python tools/cleaning_check.py` | `docs/results/cleaning_check.md` | 4 |
+| `python tools/probe_model.py` | `docs/results/model_probe.md` | 9 |
+| `python tools/trust_scorecard.py` | `docs/results/trust_scorecard.md` / `.json` | 10, 11 |
+| `python tools/carbon.py` | `docs/results/carbon.md` | 11 |
+| `python tools/make_model_card.py` | `docs/model_card.md` | 11 |
 
 ## Not covered by automated tests (do these by hand and screenshot)
+- Run the simulator with `APP_VERSION=2` and confirm SpO2 still appears on the dashboard (the Week 9 incident, replayed).
+- Set `MFA_REQUIRED=on`, restart, log in with the code from `python tools/show_totp.py C01`.
+- Log in as `A01`: the access log shows your clinician log-ins and the records you opened.
 - `docker compose up --build`: both containers start, `/health` is 200, dashboard works.
 - Stop the API container for 15 seconds mid-run and confirm the simulator recovers (Week 8 pattern).
 - Log in as two clinicians in two private windows and confirm each sees only their five patients.

@@ -4,7 +4,7 @@ import sqlite3
 
 from app.main import create_app
 from src import config
-from tests.helpers import PASSWORD, auth, make_client, normal_reading, post, small_model, token
+from tests.helpers import WHY, PASSWORD, auth, make_client, normal_reading, post, small_model, token
 
 
 def _own_and_other(c):
@@ -29,7 +29,7 @@ def test_cannot_read_another_clinicians_patient_403():
 def test_cannot_change_another_clinicians_thresholds():
     c = make_client()
     _, other = _own_and_other(c)
-    r = c.put(f"/patients/{other[0]}/thresholds", json={"heart_rate_high": 90}, headers=auth(c, "C01"))
+    r = c.put(f"/patients/{other[0]}/thresholds", json={"heart_rate_high": 90, "reason": WHY}, headers=auth(c, "C01"))
     assert r.status_code == 403
 
 
@@ -120,7 +120,8 @@ def test_dashboard_chart_renders_a_png():  # R8
 
 def test_changing_the_demo_password_takes_effect_on_an_existing_database():
     c = make_client()
-    settings = {k: c.application.config[k] for k in ("DB_PATH", "PATIENTS_PATH", "DEVICE_KEY", "SECRET_KEY")}
+    settings = {k: c.application.config[k] for k in ("DB_PATH", "PATIENTS_PATH", "DEVICE_KEY", "SECRET_KEY",
+                                                      "PASSWORD_ROUNDS")}
     c2 = create_app({**settings, "MODEL": small_model(), "DEMO_PASSWORD": "a-new-password"}).test_client()
     assert token(c2, password="a-new-password") is not None
     assert token(c2, password=PASSWORD) is None  # the old password stops working

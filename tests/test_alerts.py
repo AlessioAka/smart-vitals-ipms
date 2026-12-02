@@ -1,7 +1,7 @@
 """R4 alerts, R10 thresholds, alarm-fatigue control."""
 import json
 
-from tests.helpers import auth, critical_reading, make_client, normal_reading, post
+from tests.helpers import WHY, auth, critical_reading, make_client, normal_reading, post
 
 
 def test_critical_reading_raises_alert_with_id_vitals_timestamp():  # R4
@@ -65,7 +65,7 @@ def test_unacknowledged_alert_is_escalated_after_15_minutes():
 # ----- R10: thresholds
 def test_clinician_can_set_and_read_thresholds():
     c = make_client()
-    r = c.put("/patients/P001/thresholds", json={"heart_rate_high": 95}, headers=auth(c))
+    r = c.put("/patients/P001/thresholds", json={"heart_rate_high": 95, "reason": WHY}, headers=auth(c))
     assert r.status_code == 200 and r.get_json() == {"heart_rate_high": 95}
     assert c.get("/patients/P001/thresholds", headers=auth(c)).get_json() == {"heart_rate_high": 95}
 
@@ -73,7 +73,7 @@ def test_clinician_can_set_and_read_thresholds():
 def test_threshold_breach_raises_status_one_level():
     c = make_client()
     base = post(c, normal_reading(minute=1, heart_rate=100)).get_json()["status"]
-    c.put("/patients/P001/thresholds", json={"heart_rate_high": 90}, headers=auth(c))
+    c.put("/patients/P001/thresholds", json={"heart_rate_high": 90, "reason": WHY}, headers=auth(c))
     raised = post(c, normal_reading(minute=2, heart_rate=100)).get_json()
     assert base == "Normal" and raised["status"] == "Warning"
     assert any("breaks this patient's high limit" in s for s in raised["reasons"])
@@ -81,20 +81,20 @@ def test_threshold_breach_raises_status_one_level():
 
 def test_threshold_cannot_lower_a_status():
     c = make_client()
-    c.put("/patients/P001/thresholds", json={"heart_rate_high": 200}, headers=auth(c))
+    c.put("/patients/P001/thresholds", json={"heart_rate_high": 200, "reason": WHY}, headers=auth(c))
     assert post(c, critical_reading(minute=5)).get_json()["status"] == "Critical"
 
 
 def test_bad_threshold_is_422():
     c = make_client()
-    assert c.put("/patients/P001/thresholds", json={"heart_rate_high": 9999}, headers=auth(c)).status_code == 422
-    assert c.put("/patients/P001/thresholds", json={"banana": 1}, headers=auth(c)).status_code == 422
+    assert c.put("/patients/P001/thresholds", json={"heart_rate_high": 9999, "reason": WHY}, headers=auth(c)).status_code == 422
+    assert c.put("/patients/P001/thresholds", json={"banana": 1, "reason": WHY}, headers=auth(c)).status_code == 422
 
 
 def test_blank_threshold_clears_it():
     c = make_client()
-    c.put("/patients/P001/thresholds", json={"heart_rate_high": 95}, headers=auth(c))
-    r = c.put("/patients/P001/thresholds", json={"heart_rate_high": None}, headers=auth(c))
+    c.put("/patients/P001/thresholds", json={"heart_rate_high": 95, "reason": WHY}, headers=auth(c))
+    r = c.put("/patients/P001/thresholds", json={"heart_rate_high": None, "reason": WHY}, headers=auth(c))
     assert r.get_json() == {}
 
 

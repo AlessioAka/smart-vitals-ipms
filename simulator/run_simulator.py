@@ -11,6 +11,7 @@ Settings (environment variables, so the same code runs in Docker):
     SPEED       0        0 = as fast as possible; 60 = real time
     SEED        11
     LIVE        off|on   on: never stop; stream readings stamped with the real clock (run_live)
+    APP_VERSION 1|2      2: send what the phone app 2.0 sends ("SpO2", glucose in mmol/L), Week 9
 Week 7: retry with exponential backoff and jitter on connection failures and
 5xx; never retry a 4xx (the request itself is wrong).
 """
@@ -27,17 +28,36 @@ from datetime import datetime, timedelta, timezone
 
 from simulator import edge
 from simulator.generator import simulate
-from src import config  # importing it also reads .env, so API_URL / DEVICE_KEY below match the API
+from src import config, devicekeys  # importing config also reads .env, so API_URL / DEVICE_KEY match the API
 
 API_URL = os.environ.get("API_URL", "http://localhost:8000")
 DEVICE_KEY = os.environ.get("DEVICE_KEY", "dev-device-key")
+APP_VERSION = os.environ.get("APP_VERSION", "1")   # 2 = play the Week 9 "app update" (see as_app2)
+
+
+def as_app2(reading: dict) -> dict:
+    """What the phone app's version 2.0 sends (Week 9): "SpO2" instead of "spo2", and glucose in
+    mmol/L with a unit field. Run with APP_VERSION=2 to check the API's adapter copes."""
+    r = dict(reading)
+    if "spo2" in r:
+        r["SpO2"] = r.pop("spo2")
+    if r.get("glucose") is not None:
+        r["glucose"], r["glucose_unit"] = round(r["glucose"] / 18, 1), "mmol/L"
+    return r
 
 
 def post_reading(reading: dict, api_url: str = API_URL, key: str = DEVICE_KEY) -> tuple:
-    """One POST. Returns (status_code, body). Raises ConnectionError if the server cannot be reached."""
+    """One POST. Returns (status_code, body). Raises ConnectionError if the server cannot be reached.
+
+    Each simulated phone belongs to one patient and uses its OWN key, made from the master
+    DEVICE_KEY (src/devicekeys.py, Week 10): it can only send readings for that patient."""
+    device = str(reading.get("patient_id", ""))
+    if APP_VERSION == "2":
+        reading = as_app2(reading)
     req = urllib.request.Request(
         f"{api_url}/readings", data=json.dumps(reading).encode(), method="POST",
-        headers={"Content-Type": "application/json", "X-Device-Key": key})
+        headers={"Content-Type": "application/json", "X-Device-Id": device,
+                 "X-Device-Key": devicekeys.key_for(key, device)})
     try:
         with urllib.request.urlopen(req, timeout=10) as resp:
             return resp.status, _json_body(resp.read())

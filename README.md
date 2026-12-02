@@ -36,6 +36,7 @@ python -m simulator.run_simulator    # terminal 2: plays 150 minutes of messy re
 Open **http://localhost:8000/dashboard/login** and log in as `C01`, `C02`, `C03` or `C04`
 (demo password: the value of `DEMO_PASSWORD` in `.env`; in the supplied file that is
 `smartvitalshealth`. With no `.env` file at all the fallback is `demo-only-change-me`).
+`A01` is the admin account (same password): it sees the access log and response times, never vital signs.
 The API and the simulator both read `.env` themselves, so they always agree on the device key.
 The API listens on this computer only (`127.0.0.1`); set `HOST=0.0.0.0` to open it to your network.
 Each clinician sees only their own five patients.
@@ -66,8 +67,9 @@ Start with **`START_HERE.md`**: it lists what is done and, importantly, what onl
 
 | Page | What the clinician sees |
 |---|---|
-| **My patients** (`/dashboard`) | KPI tiles (Critical now, Warning now, open and escalated alerts, signal lost); own patients only, most urgent first, with latest vitals; alert cards with the vitals that drove each alert and an Acknowledge button; model health and data drift |
-| **Patient** (`/dashboard/patients/<id>`) | latest vitals coloured by the early-warning points each one scores; trend charts over 1, 3 or 6 hours with Critical readings and the clinician's limits marked; readings table (late readings tagged); alert history; per-patient thresholds |
+| **My patients** (`/dashboard`) | KPI tiles (Critical now, Warning now, open and escalated alerts, signal lost, no oxygen data); own patients only, most urgent first, with latest vitals and what each status asks of you (**Page** / **Review**); patients whose SpO2 has gone quiet flagged; alert cards with the vitals that drove each alert and an Acknowledge button; model health with recall by patient group, file fingerprint and data drift |
+| **Patient** (`/dashboard/patients/<id>`) | latest vitals coloured by the early-warning points each one scores; why the status, and **how sure** the model is; trend charts over 1, 3 or 6 hours with Critical readings, alert markers, the clinician's limits and the patient's own range; readings table (late readings tagged, confidence per reading); alert history; per-patient thresholds with a required reason and the history of every change |
+| **Access log** (`/dashboard/access-log`, admin) | every log-in, failed log-in, record opened and limit change; p95 / p99 response time |
 
 ## How it works in one paragraph
 
@@ -76,6 +78,22 @@ offline, and buffers when the network is down. The **cloud** API validates each 
 broken), recognises resent copies (200, no second alert), cleans it with the same pipeline used in
 training, classifies it with the saved model, applies the clinician's own limits, stores it, and,
 if it is Critical, raises one alert per episode for the assigned clinician.
+
+## Week by week: what each week's slides added
+
+| Week | Topic | Where it is in the build |
+|---|---|---|
+| 1–2 | Problem framing, supervised learning, baselines | `src/rules.py`, `src/model.py` (baseline, logistic regression, random forest), `docs/results/first_model.md` |
+| 3 | Unsupervised learning: K-Means, silhouette, DBSCAN, PCA | `tools/patient_clusters.py` → `docs/results/clusters.md` |
+| 4 | IoT data, edge vs cloud cleaning | `simulator/edge.py`, `src/pipeline.py`, `tools/cleaning_check.py` (MAE against the true values) |
+| 5 | Data pipelines, data health, honest charts | `src/pipeline.py` (`data_health`), `dashboard/charts.py` (fixed ranges, gaps shown) |
+| 7 | Scaling: latency percentiles, retries, backoff with jitter | `GET /metrics` (p50/p95/p99), `simulator/run_simulator.py` |
+| 8 | The API as a contract, status codes, load the model once, Docker | `app/main.py`, `docs/api.md`, `app/Dockerfile`, `docker-compose.yml` |
+| 9 | Schema drift, strict contracts, hybrid alerting, observability | `app/contract.py` (app 2.0 adapter, unknown fields 422), safety net and Page/Review levels (`app/alerts.py`), limit reasons and audit, "no oxygen data" flag, alert markers and own range on the chart, `tools/probe_model.py`, one log line per `reading_id` |
+| 10 | Security and privacy | JWT tokens for 15 min with log-out (`app/tokens.py`), roles incl. admin, per-device keys (`src/devicekeys.py`), salted PBKDF2 with 1,000,000 rounds, ID pause after failed log-ins, optional MFA (`app/totp.py`), access log, model fingerprint, `docs/threat-model.md`, `docs/dpia.md`, `tools/research_export.py`, `tools/trust_scorecard.py` |
+| 11 | Responsible AI, fairness, sustainability, regulation | "how sure" on every reading, recall by group on the dashboard, `tools/carbon.py` (SCI), `docs/model_card.md` |
+
+Each tool writes its results to `docs/results/` (run with `python tools/<name>.py`).
 
 ## Extra features (beyond the brief)
 
@@ -104,6 +122,9 @@ same faults as the tests). It restarts either process if it stops, pulls new com
 feed pauses (it carries on from the current time when the Mac wakes). Stop it with `launchctl bootout gui/$(id -u)/com.smartvitals.ipms`.
 
 ## Limits you must be honest about
+
+- The model probe found that the model under-calls a single abnormal vital when everything else is calm
+  (`docs/results/model_probe.md`): the simulator never made such a patient. The safety net covers the worst cases.
 
 - Labels come from a points rule, so the model largely re-learns that rule (see `docs/assumptions.md`).
 - Data is simulated; real patients are messier. Metrics say nothing about clinical safety.

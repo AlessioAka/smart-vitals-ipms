@@ -9,3 +9,4 @@ tests
 tools
 data/smart_vitals.db
 data/simulated_readings.csv
+data/research_export.csv

@@ -6,7 +6,7 @@ WORKDIR /service
 COPY simulator/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY src/config.py src/rules.py src/__init__.py src/
+COPY src/config.py src/rules.py src/devicekeys.py src/__init__.py src/
 COPY simulator/ simulator/
 COPY data/patients.json data/patients.json
 

@@ -31,6 +31,16 @@ An AI coding assistant (Claude, Anthropic) was used in Visual Studio Code in Nov
 - publish the repository to GitHub at the student's request;
 - draft a presentation guide (speaking notes, charts and screenshots) to help the student explain the project.
 
+In December 2026, at the student's request, the assistant read the module slides for Weeks 1–5 and 7–11 and added
+what they teach to the system, with tests: the app 2.0 adapter and strict reading contract (`app/contract.py`),
+the safety net and Page/Review levels, reasons and an audit trail for limit changes, the missing-SpO2 flag, chart
+markers, JWT tokens with log-out (`app/tokens.py`), roles with an admin account and access log, per-device keys
+(`src/devicekeys.py`), per-account salted password hashes, the log-in pause, optional MFA (`app/totp.py`), the model
+file fingerprint, `/metrics`, model confidence, recall by group, and the tools `patient_clusters.py`,
+`cleaning_check.py`, `probe_model.py`, `trust_scorecard.py`, `carbon.py`, `research_export.py`, `show_totp.py`,
+`make_model_card.py` with their result files. It also wrote the factual parts of `docs/threat-model.md`,
+`docs/dpia.md` and `docs/model_card.md`; the parts marked *YOUR TURN* are left for the student.
+
 The assistant did **not** write the design-plan answers, the ADR decisions, the approaches and ethics arguments
 or the report. The presentation guide is a draft of speaking notes: the student must put it into their own words
 and make the final slides themselves.

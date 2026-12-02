@@ -9,7 +9,8 @@
 <div class="page-head">
   <div>
     <h1>Patient {{ patient['patient_id'] }}
-      {% if latest %}<span class="pill {{ latest.status }}" style="vertical-align:middle;margin-left:6px">{{ latest.status }}</span>{% endif %}</h1>
+      {% if latest %}<span class="pill {{ latest.status }}" style="vertical-align:middle;margin-left:6px">{{ latest.status }}</span>
+        {% if latest.level %}<span class="level {{ latest.level }}" style="vertical-align:middle">{{ {'page': 'Page', 'review': 'Review', 'none': 'No action'}[latest.level] }}</span>{% endif %}{% endif %}</h1>
     <p class="muted">Age {{ patient['age'] }} · <span class="pill plain risk-{{ patient['risk_group'] }}">{{ patient['risk_group'] }} risk</span>
       · conditions: {{ conditions|join(', ') or 'none' }} · assigned to {{ patient['clinician_id'] }}</p>
   </div>
@@ -36,6 +37,11 @@
     {% endfor %}
   </div>
   {% if latest and latest.reasons %}<p class="muted" style="margin:10px 0 0">Why this status: {{ latest.reasons|join(' · ') }}</p>{% endif %}
+  {# Week 11, automation bias: show HOW SURE the model is, not just its answer #}
+  {% if latest and latest.confidence is not none %}<p class="muted" style="margin:6px 0 0">How sure the model is:
+    <strong>{{ '%.0f'|format(latest.confidence * 100) }} %</strong> of its trees voted {{ latest.status }}.
+    {% if latest.confidence < 0.7 %}<span class="lost">The model is unsure here: please check the patient yourself.</span>{% endif %}</p>{% endif %}
+  {% if spo2_missing %}<p class="{{ 'lost' if spo2_missing >= 0.5 else 'muted' }}" style="margin:6px 0 0">SpO2 missing in {{ '%.0f'|format(spo2_missing * 100) }} % of the last 60 readings{% if spo2_missing >= 0.5 %}: check the oximeter is on and connected{% endif %}.</p>{% endif %}
 </div>
 
 {# ---- trend chart (R8) #}
@@ -44,7 +50,7 @@
     <span class="seg">{% for n, label in windows.items() %}<a class="{{ 'on' if n == window }}" href="{{ url_for('dashboard.patient_page', patient_id=patient['patient_id'], window=n) }}">{{ label }}</a>{% endfor %}</span></div>
   <img class="chart" src="{{ url_for('dashboard.chart', patient_id=patient['patient_id'], window=window) }}"
        alt="Vital-sign trends over the last {{ windows[window] }} for patient {{ patient['patient_id'] }}">
-  <p class="tiny" style="margin:6px 0 0">Red bands mark Critical readings · dashed lines are your limits for this patient · gaps in a line are missing readings (shown, not hidden).</p>
+  <p class="tiny" style="margin:6px 0 0">Red bands mark Critical readings · ▼ marks when an alert was sent · dashed lines are your limits, and the shaded band is this patient's own range when you set both · gaps in a line are missing readings (shown, not hidden).</p>
 </div>
 
 <div class="cols">
@@ -53,7 +59,7 @@
   <div class="card">
     <div class="card-head"><h2>Latest readings</h2><span class="tiny">newest first · last 40</span></div>
     <div class="table-wrap"><table>
-      <thead><tr><th>Time</th><th>HR</th><th>SpO2</th><th>BP</th><th>Temp</th>{% if patient['has_diabetes'] %}<th>Gluc.</th>{% endif %}<th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Time</th><th>HR</th><th>SpO2</th><th>BP</th><th>Temp</th>{% if patient['has_diabetes'] %}<th>Gluc.</th>{% endif %}<th>Status</th><th>Sure</th><th></th></tr></thead>
       <tbody>
       {% for r in readings %}
       <tr class="{{ 'row-crit' if r.status == 'Critical' else ('row-warn' if r.status == 'Warning') }}" title="{{ r.reasons|join('; ') }}">
@@ -63,11 +69,12 @@
         <td class="num">{{ r.temperature|vital('temperature') }}</td>
         {% if patient['has_diabetes'] %}<td class="num">{{ r.glucose|vital('glucose') }}</td>{% endif %}
         <td><span class="pill {{ r.status }}">{{ r.status }}</span></td>
+        <td>{% if r.confidence is not none %}<span class="sure {{ 'unsure' if r.confidence < 0.7 }}">{{ '%.0f'|format(r.confidence * 100) }} %</span>{% endif %}</td>
         {# A late reading arrived long after it was measured: stored and shown, but it did not page anyone (A9) #}
         <td>{% if r.late %}<span class="tag" title="Arrived late: stored, but did not page the clinician">late</span>{% endif %}</td>
       </tr>
       {% else %}
-      <tr><td colspan="8" class="muted">No readings yet.</td></tr>
+      <tr><td colspan="9" class="muted">No readings yet.</td></tr>
       {% endfor %}
       </tbody>
     </table></div>
@@ -114,8 +121,21 @@
           <input type="number" step="any" name="{{ f }}" value="{{ thresholds.get(f, '') }}" placeholder="no limit"></label>
         {% endif %}{% endfor %}
       </div>
+      {# Week 9: every change needs a reason; who, when, old -> new and why are kept below #}
+      <label>Reason for the change <span class="tiny">(required, kept in the audit trail)</span>
+        <input type="text" name="reason" maxlength="300" placeholder="e.g. COPD: usual SpO2 is 90-92 %, agreed with the respiratory team"></label>
       <p style="margin-bottom:0"><button type="submit">Save thresholds</button></p>
     </form>
+    <h3 style="margin-top:16px">Changes to these limits</h3>
+    {% for a in audit %}
+    <div class="tiny" style="padding:5px 0;border-top:1px solid var(--line)">
+      <strong>{{ a.at[:16].replace('T', ' ') }} UTC</strong> · {{ a.clinician_id }} ·
+      {{ a.field.replace('_', ' ') }}: {{ a.old_value if a.old_value is not none else 'none' }} → {{ a.new_value if a.new_value is not none else 'none' }}
+      <div>“{{ a.reason }}”</div>
+    </div>
+    {% else %}
+    <p class="tiny">No changes yet.</p>
+    {% endfor %}
   </div>
 </div>
 </div>

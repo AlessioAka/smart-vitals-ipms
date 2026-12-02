@@ -197,6 +197,8 @@ def simulate(patients: list, minutes: int = 60, seed: int = 11, faults: bool = T
                                "reading": dict(reading), "fault": "duplicate"})
             observed.append({**reading, "minute": m, "fault": first_tag, "true_label": true_label,
                              "risk_group": patient["risk_group"],
-                             "has_diabetes": patient["has_diabetes"]})
+                             "has_diabetes": patient["has_diabetes"],
+                             # the TRUE values before any sensor fault (Week 4: measure cleaning against them)
+                             **{f"true_{v}": x for v, x in true_row.items()}})
     events.sort(key=lambda e: e["send_at"])  # stable: keeps order within a minute
     return events, observed

@@ -1,0 +1,96 @@
+{
+  "test_patients": 20,
+  "target": 0.9,
+  "models": {
+    "logistic regression": {
+      "recall_critical": 0.798,
+      "n_critical": 168,
+      "recall_critical_by_group": {
+        "has diabetes": {
+          "recall": 0.853,
+          "n_critical": 109
+        },
+        "no diabetes": {
+          "recall": 0.695,
+          "n_critical": 59
+        },
+        "risk Low": {
+          "recall": 0.829,
+          "n_critical": 35
+        },
+        "risk Medium": {
+          "recall": 0.633,
+          "n_critical": 49
+        },
+        "risk High": {
+          "recall": 0.881,
+          "n_critical": 84
+        }
+      },
+      "recall_critical_spo2_dropout": 0.863,
+      "size_mb": 0.0,
+      "seconds_per_1000_readings": 0.0056,
+      "train_seconds": 3.3
+    },
+    "random forest": {
+      "recall_critical": 0.899,
+      "n_critical": 168,
+      "recall_critical_by_group": {
+        "has diabetes": {
+          "recall": 0.945,
+          "n_critical": 109
+        },
+        "no diabetes": {
+          "recall": 0.814,
+          "n_critical": 59
+        },
+        "risk Low": {
+          "recall": 0.743,
+          "n_critical": 35
+        },
+        "risk Medium": {
+          "recall": 0.878,
+          "n_critical": 49
+        },
+        "risk High": {
+          "recall": 0.976,
+          "n_critical": 84
+        }
+      },
+      "recall_critical_spo2_dropout": 0.732,
+      "size_mb": 5.14,
+      "seconds_per_1000_readings": 0.0328,
+      "train_seconds": 11.6
+    },
+    "gradient-boosted trees": {
+      "recall_critical": 0.97,
+      "n_critical": 168,
+      "recall_critical_by_group": {
+        "has diabetes": {
+          "recall": 1.0,
+          "n_critical": 109
+        },
+        "no diabetes": {
+          "recall": 0.915,
+          "n_critical": 59
+        },
+        "risk Low": {
+          "recall": 0.886,
+          "n_critical": 35
+        },
+        "risk Medium": {
+          "recall": 1.0,
+          "n_critical": 49
+        },
+        "risk High": {
+          "recall": 0.988,
+          "n_critical": 84
+        }
+      },
+      "recall_critical_spo2_dropout": 0.792,
+      "size_mb": 0.51,
+      "seconds_per_1000_readings": 0.0352,
+      "train_seconds": 12.9
+    }
+  }
+}

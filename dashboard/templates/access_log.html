@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Access log · Smart Vitals{% endblock %}
+{% block head %}<meta http-equiv="refresh" content="30">{% endblock %}
+{% block content %}
+{# Week 10: the admin role. It can see WHO opened WHICH record, but never the vital signs themselves
+   (least privilege: running the system does not need clinical data). #}
+<div class="page-head">
+  <div>
+    <h1>Access log</h1>
+    <p class="muted">Every log-in, every patient record opened and every limit change, newest first · admin view · no vital signs here</p>
+  </div>
+</div>
+
+<div class="kpis">
+  <div class="kpi info"><div class="n">{{ rows|length }}</div><div class="l">Entries shown</div></div>
+  <div class="kpi {{ 'warn' if failed }}"><div class="n">{{ failed }}</div><div class="l">Failed log-ins</div></div>
+  <div class="kpi {{ 'crit' if refused }}"><div class="n">{{ refused }}</div><div class="l">Refused (not their patient, or ID paused)</div></div>
+  <div class="kpi info"><div class="n">{{ metrics.p95_ms if metrics.p95_ms is not none else '–' }}</div>
+    <div class="l">p95 ms per reading{% if metrics.p99_ms is not none %} · p99 {{ metrics.p99_ms }}{% endif %}</div></div>
+</div>
+
+<div class="card">
+  <div class="table-wrap"><table>
+    <thead><tr><th>When (UTC)</th><th>Who</th><th>Action</th><th>Record</th><th>Outcome</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr class="{{ 'row-crit' if r.outcome.startswith('refused') else ('row-warn' if r.outcome.startswith('failed')) }}">
+      <td class="num">{{ r.at.replace('T', ' ') }}</td>
+      <td>{{ r.who or '–' }}</td>
+      <td>{{ r.action }}</td>
+      <td>{{ r.target or '–' }}</td>
+      <td>{{ r.outcome }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="5" class="muted">Nothing logged yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <p class="tiny" style="margin:8px 0 0">Readings sent by devices are not listed here (thousands a day); they are counted on
+    <code>/metrics</code>. A run of failed log-ins for one ID pauses that ID for 15 minutes.</p>
+</div>
+{% endblock %}

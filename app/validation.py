@@ -87,6 +87,34 @@ def threshold_problems(body) -> list:
     return problems
 
 
+def reason_problems(reason) -> list:
+    """Week 9: a limit change must say WHY (it goes in the audit trail next to who and when)."""
+    if not isinstance(reason, str) or len(reason.strip()) < 5:
+        return ["reason is required: say why the limits change (at least 5 characters)"]
+    if len(reason) > 300:
+        return ["reason is too long (300 characters at most)"]
+    return []
+
+
+# A few of the passwords that top every breach list. A real system would check a big list
+# (e.g. the "Have I Been Pwned" range API); this is enough to show the idea (Week 10).
+COMMON_PASSWORDS = {"password", "password1", "password123", "123456", "12345678", "123456789",
+                    "qwerty", "qwerty123", "letmein", "welcome", "admin", "iloveyou", "abc123",
+                    "changeme", "nhs123", "hospital", "smartvitals"}
+
+
+def password_problems(password: str) -> list:
+    """Long beats complicated (NCSC / NIST advice): at least 12 characters and not a known common one."""
+    problems = []
+    if len(password) < 12:
+        problems.append("shorter than 12 characters")
+    if password.lower() in COMMON_PASSWORDS:
+        problems.append("one of the most common passwords")
+    if password and len(set(password)) == 1:
+        problems.append("the same character repeated")
+    return problems
+
+
 def status_code(outcome: str) -> int:
     """2xx fine, 4xx the caller's fault, 5xx ours (Week 8)."""
     return {

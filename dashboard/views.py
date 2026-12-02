@@ -8,6 +8,7 @@ Pages
   /dashboard                          my patients, KPI tiles, latest alerts, model health
   /dashboard/patients/<id>            one patient: latest vitals, trend chart, thresholds, alerts, readings
   /dashboard/patients/<id>/chart.png  the trend chart itself (R8)
+  /dashboard/access-log               admin only: who looked at what (Week 10)
 """
 import json
 import secrets
@@ -130,14 +131,29 @@ def model_health(conn) -> dict:
     reference = current_app.config.get("DRIFT_REFERENCE") or {}
     report = drift.drift_report(reference, db.recent_all(conn, config.DRIFT_WINDOW)) if reference else {}
     worst = max((r["psi"] for r in report.values() if r["psi"] is not None), default=None)
+    # Week 10-11: one overall number hides who the model fails. The trust scorecard
+    # (tools/trust_scorecard.py) splits Critical recall by group; show it next to the total.
+    try:
+        card = json.loads((config.RESULTS_DIR / "trust_scorecard.json").read_text(encoding="utf-8"))
+        subgroups = card["models"][meta.get("name", "random forest")]["recall_critical_by_group"]
+    except (OSError, ValueError, KeyError):
+        subgroups = {}
     return {
         "name": meta.get("name", "unknown"),
+        "fingerprint": (meta.get("sha256") or "")[:12],
         "recall_critical": meta.get("test_metrics", {}).get("recall_critical"),
         "accuracy": meta.get("test_metrics", {}).get("accuracy"),
+        "subgroups": subgroups,
         "drift": report,
         "drift_verdict": drift.verdict(worst) if report else "no reference",
         "units": config.UNITS,
     }
+
+
+def body_changes(conn, patient_id, body: dict) -> bool:
+    """Would saving this form change any limit? (Pressing Save with nothing changed needs no reason.)"""
+    old = db.get_thresholds(conn, patient_id)
+    return any(old.get(k) != v for k, v in body.items() if not (v is None and k not in old))
 
 
 def _safe_next(default: str) -> str:
@@ -154,23 +170,51 @@ def index():
 
 @bp.route("/dashboard/login", methods=["GET", "POST"])
 def login():
+    mfa = current_app.config.get("MFA_REQUIRED", False)
     if request.method == "POST":
+        conn = get_conn()
         cid = request.form.get("clinician_id", "").strip()
-        if auth.check_login(get_conn(), cid, request.form.get("password", "")):
+        row, outcome = auth.check_login(conn, cid, request.form.get("password", ""),
+                                        request.form.get("code", ""))
+        db.log_access(conn, cid or None, "login", "dashboard", auth.LOG_TEXT[outcome])
+        conn.commit()
+        if row is not None:
             keep = session.get("csrf")
             session.clear()          # a fresh session on log-in (stops session fixation)
             session["csrf"] = keep
             session["clinician_id"] = cid
-            return redirect(url_for("dashboard.overview"))
-        flash("Wrong clinician ID or password.", "error")  # same message either way (no ID guessing)
-    return render_template("login.html")
+            session["role"] = row["role"]
+            return redirect(url_for("dashboard.access_log_page" if row["role"] == "admin"
+                                    else "dashboard.overview"))
+        if outcome == "locked":
+            flash(f"Too many failed log-ins for this ID. Wait {auth.LOCKOUT_MINUTES} minutes and try again.", "error")
+        elif outcome == "code needed":
+            flash("The 6-digit code is missing or wrong.", "error")
+        else:
+            flash("Wrong ID or password.", "error")  # same message either way (no ID guessing)
+    return render_template("login.html", mfa=mfa)
 
 
 @bp.post("/dashboard/logout")
 def logout():
+    if session.get("clinician_id"):
+        db.log_access(get_conn(), session["clinician_id"], "logout", "dashboard", "ok")
+        get_conn().commit()
     session.clear()
     flash("You have been logged out.", "ok")
     return redirect(url_for("dashboard.login"))
+
+
+@bp.get("/dashboard/access-log")
+@auth.role_required("admin", page=True)
+def access_log_page():
+    """Week 10: the admin sees WHO opened WHICH record and every failed log-in, but no vital signs."""
+    conn = get_conn()
+    rows = db.access_log(conn, 300)
+    failed = sum(1 for r in rows if r["outcome"].startswith("failed"))
+    refused = sum(1 for r in rows if r["outcome"].startswith("refused"))
+    return render_template("access_log.html", rows=rows, failed=failed, refused=refused,
+                           metrics=current_app.config["METRICS_REPORT"]())
 
 
 @bp.get("/dashboard")
@@ -182,13 +226,19 @@ def overview():
     for p in db.patients_of(conn, g.clinician_id):
         last = db.last_reading(conn, p["patient_id"])
         gap, lost = _signal(last["ts"] if last else None, now)
+        spo2_missing = db.missing_share(conn, p["patient_id"], "spo2")
         rows.append({
             "patient_id": p["patient_id"], "risk_group": p["risk_group"], "age": p["age"],
             "conditions": ", ".join(json.loads(p["conditions"])) or "none",
             "has_diabetes": bool(p["has_diabetes"]),
             "status": last["status"] if last else "No data",
+            "level": (last.get("level") or A.alert_level(last["status"])) if last else "none",
             "last": last, "last_seen": last["ts"][11:16] if last else "-",
             "signal_lost": lost, "gap": gap,
+            # Week 9: "silence is a signal". A sensor that stops sending SpO2 must be visible,
+            # not shown as a calm dash. Flag it when half of the last hour has no oxygen value.
+            "spo2_missing": spo2_missing,
+            "no_oxygen": spo2_missing is not None and spo2_missing >= 0.5,
             "open_alert": db.open_alert(conn, p["patient_id"]) is not None,
         })
     # Most urgent first: Critical, then Warning, then Normal (a clinician finds a Critical patient at once).
@@ -202,6 +252,8 @@ def overview():
         "open_alerts": len(open_alerts),
         "escalated": sum(a["escalated"] for a in open_alerts),
         "signal_lost": sum(r["signal_lost"] for r in rows),
+        "review": sum(r["level"] == "review" for r in rows),
+        "no_oxygen": sum(r["no_oxygen"] for r in rows),
     }
     return render_template("overview.html", rows=rows, alerts=alerts[:15], kpis=kpis,
                            clinician=g.clinician_id, now=now, health=model_health(conn))
@@ -212,6 +264,8 @@ def overview():
 def patient_page(patient_id):
     patient = _my_patient_or_abort(patient_id)
     conn = get_conn()
+    db.log_access(conn, g.clinician_id, "open patient page", patient_id, "ok")
+    conn.commit()
     now = db.newest_ts(conn)
     readings = db.history(conn, patient_id, 40)[::-1]  # newest first for the table
     for r in readings:
@@ -227,8 +281,9 @@ def patient_page(patient_id):
         points=rules.points_for(latest) if latest else {},
         gap=gap, signal_lost=lost, now=now,
         alerts=_prepare_alerts(db.alerts_for_patient(conn, patient_id), now),
-        thresholds=db.get_thresholds(conn, patient_id),
+        thresholds=db.get_thresholds(conn, patient_id), audit=db.limit_history(conn, patient_id, 10),
         fields=list(validation.THRESHOLD_FIELDS), units=config.UNITS,
+        spo2_missing=db.missing_share(conn, patient_id, "spo2"),
         window=window, windows=CHART_WINDOWS)
 
 
@@ -239,16 +294,20 @@ def chart(patient_id):
     conn = get_conn()
     window = request.args.get("window", 180, type=int)
     window = window if window in CHART_WINDOWS else 180
-    png = patient_chart(in_window(db.history(conn, patient_id, window), window),
-                        db.get_thresholds(conn, patient_id), bool(patient["has_diabetes"]))
+    readings = in_window(db.history(conn, patient_id, window), window)
+    start = readings[0]["ts"] if readings else ""
+    alert_times = [a["ts"] for a in db.alerts_for_patient(conn, patient_id) if a["ts"] >= start]
+    png = patient_chart(readings, db.get_thresholds(conn, patient_id), bool(patient["has_diabetes"]),
+                        alert_times=alert_times)
     return Response(png, mimetype="image/png", headers={"Cache-Control": "no-store"})
 
 
 @bp.post("/dashboard/patients/<patient_id>/thresholds")
 @auth.clinician_page
 def save_thresholds(patient_id):
-    """R10: the form sends every threshold field; blank means "no limit"."""
+    """R10: the form sends every threshold field; blank means "no limit". Week 9: a reason is required."""
     _my_patient_or_abort(patient_id)
+    reason = request.form.get("reason", "")
     body = {}
     for field in validation.THRESHOLD_FIELDS:
         raw = request.form.get(field, "").strip()
@@ -260,11 +319,15 @@ def save_thresholds(patient_id):
             except ValueError:
                 body[field] = raw  # validation will say "must be a number"
     problems = validation.threshold_problems(body)
+    if body_changes(get_conn(), patient_id, body):
+        problems += validation.reason_problems(reason)
     if problems:
         for p in problems:
             flash(p.replace("_", " "), "error")
     else:
-        db.set_thresholds(get_conn(), patient_id, body)
+        db.set_thresholds(get_conn(), patient_id, body, g.clinician_id, reason.strip())
+        db.log_access(get_conn(), g.clinician_id, "change limits", patient_id, "ok")
+        get_conn().commit()
         flash("Thresholds saved. They apply to the next reading.", "ok")
     return redirect(url_for("dashboard.patient_page", patient_id=patient_id) + "#thresholds")
 

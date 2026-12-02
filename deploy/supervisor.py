@@ -33,6 +33,7 @@ UPDATE_EVERY = 300        # seconds between "anything new on GitHub?" checks
 HEALTH_EVERY = 60         # seconds between /health checks
 HEALTH_FAILS = 3          # restart the API after this many failed checks in a row
 KEEP_DAYS = 7             # readings/alerts older than this are deleted
+KEEP_LOG_DAYS = 30        # the access log is kept longer: it is the record of who looked at what
 MAX_LOG = 20 * 1024 ** 2  # rotate a log bigger than 20 MB
 
 children = {}             # name -> (Popen, open log file)
@@ -132,11 +133,19 @@ def maintenance() -> None:
     cutoff = cutoff.isoformat(timespec="seconds")
     if Path(config.DB_PATH).exists():
         conn = sqlite3.connect(str(config.DB_PATH), timeout=30)
+        log_cutoff = (datetime.now(timezone.utc) - timedelta(days=KEEP_LOG_DAYS)).replace(tzinfo=None)
+        tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         with conn:
             r = conn.execute("DELETE FROM readings WHERE ts < ?", (cutoff,)).rowcount
             a = conn.execute("DELETE FROM alerts WHERE last_ts < ?", (cutoff,)).rowcount
+            g = 0
+            if "access_log" in tables:  # added in the Week 10 update; older databases get it at the next API start
+                g = conn.execute("DELETE FROM access_log WHERE at < ?",
+                                 (log_cutoff.isoformat(timespec="seconds"),)).rowcount
+                conn.execute("DELETE FROM revoked_tokens WHERE expires < ?", (int(time.time()),))
         conn.close()
-        log(f"maintenance: removed {r} readings and {a} alerts older than {KEEP_DAYS} days")
+        log(f"maintenance: removed {r} readings and {a} alerts older than {KEEP_DAYS} days, "
+            f"{g} access-log lines older than {KEEP_LOG_DAYS} days")
     big = [n for n in ("api", "simulator") if (LOGS / f"{n}.log").exists()
            and (LOGS / f"{n}.log").stat().st_size > MAX_LOG]
     if big:

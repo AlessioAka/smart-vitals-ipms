@@ -13,7 +13,10 @@ from src import config, model as M, pipeline
 
 
 def classify(model, patient, history_rows: list, reading: dict):
-    """Return (status, cleaned_vitals) for the new reading."""
+    """Return (status, cleaned_vitals, confidence) for the new reading.
+
+    confidence = the probability the model gave its chosen label (Week 11, automation bias:
+    show HOW SURE the model is, not just its answer, so a clinician knows when to look harder)."""
     # 1. The patient's recent stored readings (oldest first) + the new one at the end.
     rows = [{**h, "timestamp": h["ts"]} for h in history_rows]
     rows.append({v: reading.get(v) for v in config.VITALS}
@@ -26,9 +29,9 @@ def classify(model, patient, history_rows: list, reading: dict):
     feats = pipeline.clean_and_featurise(df)
     # 3. Only the NEW reading's row is classified; the history just feeds its trend features.
     last = feats[feats["reading_id"] == reading["reading_id"]].iloc[[-1]]
-    status = M.predict_status(model, last)
+    status, confidence = M.predict_with_confidence(model, last)
     vitals = {v: _tidy(v, float(last[v].iloc[0])) for v in config.VITALS}
-    return status, vitals
+    return status, vitals, confidence
 
 
 def _tidy(vital: str, value: float):

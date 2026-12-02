@@ -89,6 +89,13 @@
   .tag.esc { background:var(--crit); color:#fff; }
   .tag.open { background:#fde7c7; color:#7a4a00; }
   .tag.ack { background:var(--ok-bg); color:var(--ok); }
+  /* Week 9: what a status asks of the clinician. Shape + word, not colour alone. */
+  .level { display:inline-block; font-size:12px; font-weight:700; padding:1px 8px; border-radius:4px; }
+  .level.page { background:var(--crit); color:#fff; }
+  .level.review { background:var(--warn-bg); color:var(--warn); border:1px solid #f0c97a; }
+  .level.none { color:var(--faint); }
+  .sure { font-size:11px; color:var(--muted); white-space:nowrap; }
+  .sure.unsure { color:var(--warn); font-weight:700; }
 
   /* ---- vitals tiles (patient page) */
   .vitals { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px,1fr)); gap:10px; }
@@ -135,7 +142,7 @@
   </a>
   {% if session.get('clinician_id') %}
   <div class="who">
-    <span class="badge">Clinician {{ session['clinician_id'] }}</span>
+    <span class="badge">{{ 'Admin' if session.get('role') == 'admin' else 'Clinician' }} {{ session['clinician_id'] }}</span>
     <form method="post" action="{{ url_for('dashboard.logout') }}">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <button type="submit" class="small">Log out</button>
