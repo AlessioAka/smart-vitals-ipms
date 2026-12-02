@@ -1,144 +1,206 @@
-# Smart Vitals · Intelligent Patient Monitoring System (CMS22301)
+<div align="center">
 
-A prototype remote patient monitoring system for the fictional MedLink Community Health Trust.
-Simulated wearables send vital signs to an API. A trained model labels each reading
-**Normal / Warning / Critical**. A Critical reading raises an alert for the assigned clinician,
-and a login-protected dashboard shows each clinician only their own patients, with trends and
-per-patient alert thresholds.
+# Smart Vitals
 
-> **All data is invented (simulator). No real patient data is used anywhere (R7).**
+**A remote patient monitoring prototype: wearables send vital signs, a machine-learning model spots patients who are getting worse, and their own clinician is alerted.**
 
-## Run it in VS Code (5 steps)
+![Python](https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&logoColor=white)
+![Flask](https://img.shields.io/badge/API-Flask-000000?logo=flask)
+![scikit-learn](https://img.shields.io/badge/model-scikit--learn-F7931E?logo=scikitlearn&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-143%20passing-2E7D32)
+![Data](https://img.shields.io/badge/data-100%25%20simulated-6A1B9A)
 
-Open this folder in VS Code (**File → Open Folder**). Install the recommended extensions when prompted.
-Open a terminal (**Terminal → New Terminal**) and run:
+CMS22301 Intelligent Systems and Emerging Technologies · Ravensbourne University London
 
-> **Python 3.12 or newer is required** (the pinned numpy does not install on 3.11). Check with
-> `python --version`. On a Mac the first command is usually `python3 -m venv .venv` (or `python3.14 ...`);
-> once the environment is activated, plain `python` works.
+</div>
 
-```bash
-python -m venv .venv                 # 1. a private Python environment
-# Windows:  .venv\Scripts\activate      Mac/Linux:  source .venv/bin/activate
-pip install -r requirements-dev.txt  # 2. libraries
-python -m simulator.make_dataset     # 3. make the invented data (already included; re-run to change it)
-python -m src.train                  # 4. train + compare models, save the best (writes docs/results/)
-python tools/run_tests.py            # 5. run every test  (or:  python -m pytest)
-```
+![The clinician's overview: own patients only, most urgent first, with live alerts](docs/images/overview.png)
 
-Then run the system (two terminals):
+> **All patients and readings are invented by a simulator. No real patient data is used anywhere.
+> This is a teaching prototype, not a medical device.**
 
-```bash
-python -m app.main                   # terminal 1: the API + dashboard on http://localhost:8000
-python -m simulator.run_simulator    # terminal 2: plays 150 minutes of messy readings into it (includes Critical episodes)
-```
+## Contents
 
-Open **http://localhost:8000/dashboard/login** and log in as `C01`, `C02`, `C03` or `C04`
-(demo password: the value of `DEMO_PASSWORD` in `.env`; in the supplied file that is
-`smartvitalshealth`. With no `.env` file at all the fallback is `demo-only-change-me`).
-`A01` is the admin account (same password): it sees the access log and response times, never vital signs.
-The API and the simulator both read `.env` themselves, so they always agree on the device key.
-The API listens on this computer only (`127.0.0.1`); set `HOST=0.0.0.0` to open it to your network.
-Each clinician sees only their own five patients.
+[What it does](#what-it-does) · [Screenshots](#screenshots) · [How it works](#how-it-works) ·
+[Results](#results) · [Run it yourself](#run-it-yourself) · [Project layout](#project-layout) ·
+[Security and privacy](#security-and-privacy) · [Testing](#testing) · [Documentation](#documentation) ·
+[Limits](#limits) · [About](#about)
 
-**With Docker** (Docker Desktop installed): `cp .env.example .env`, then `docker compose up --build`.
-The API and the simulator each run in a container; readings live in a volume.
+## What it does
 
-In VS Code you can also use **Run and Debug** (▶ panel) for the API, simulator, training and tests,
-and **Terminal → Run Task** for the same steps.
+People recovering at home after a hospital stay can get worse at night with nobody watching.
+Smart Vitals keeps an eye on them for the fictional *MedLink Community Health Trust*:
 
-If you see a scikit-learn version warning when loading the model, just re-run `python -m src.train`.
+1. **Collects** heart rate, oxygen (SpO2), blood pressure, temperature and glucose every minute from simulated wearables.
+2. **Cleans** each reading: impossible values, resent copies, late readings and silent sensors are all handled.
+3. **Classifies** each reading as **Normal**, **Warning** or **Critical** with a trained random forest, backed by a fixed safety net.
+4. **Alerts** the patient's own clinician on Critical, once per episode, with the vitals that caused it.
+5. **Shows** each clinician only their own patients on a dashboard with trend charts and personal alert limits.
 
-## Where things are
+## Screenshots
 
-| Folder | What | Brief |
-|---|---|---|
-| `simulator/` | IoT-style feed with dropouts, glitches, stuck sensors, late and resent readings; the edge node | R2, R9, R11 |
-| `src/` | rules (labels, risk groups), cleaning pipeline, models, training | R1, R3, R9 |
-| `app/` | the API: validation, de-duplication, classification, alerts, thresholds, login, storage | R4, R5, R6, R10 |
-| `dashboard/` | clinician pages and trend charts | R5, R8, R10 |
-| `tests/` | one test or more for every requirement | Output 4 |
-| `notebooks/` | three notebooks that explain and demonstrate the work | Output 1, 4 |
-| `docs/` | API contract, architecture, assumptions, checklists, ADRs, report outline | Outputs 1, 3, 5, 6 |
-
-Start with **`START_HERE.md`**: it lists what is done and, importantly, what only you can do.
-
-## The dashboard
-
-| Page | What the clinician sees |
+| A patient's page | The admin's access log |
 |---|---|
-| **My patients** (`/dashboard`) | KPI tiles (Critical now, Warning now, open and escalated alerts, signal lost, no oxygen data); own patients only, most urgent first, with latest vitals and what each status asks of you (**Page** / **Review**); patients whose SpO2 has gone quiet flagged; alert cards with the vitals that drove each alert and an Acknowledge button; model health with recall by patient group, file fingerprint and data drift |
-| **Patient** (`/dashboard/patients/<id>`) | latest vitals coloured by the early-warning points each one scores; why the status, and **how sure** the model is; trend charts over 1, 3 or 6 hours with Critical readings, alert markers, the clinician's limits and the patient's own range; readings table (late readings tagged, confidence per reading); alert history; per-patient thresholds with a required reason and the history of every change |
-| **Access log** (`/dashboard/access-log`, admin) | every log-in, failed log-in, record opened and limit change; p95 / p99 response time |
+| ![Patient page with latest vitals, model confidence and 3-hour trend charts](docs/images/patient.png) | ![Access log: every log-in and record opened, with response times and no patient data](docs/images/accesslog.png) |
+| Latest vitals, how sure the model is, and trends over 1, 3 or 6 hours (gaps are missing readings, shown honestly). | Every log-in, failed log-in and record opened. The admin sees response times but never vital signs. |
 
-## How it works in one paragraph
+## How it works
 
-The simulator creates readings (and problems). The **edge** node blanks impossible values, can warn
-offline, and buffers when the network is down. The **cloud** API validates each reading (422 if
-broken), recognises resent copies (200, no second alert), cleans it with the same pipeline used in
-training, classifies it with the saved model, applies the clinician's own limits, stores it, and,
-if it is Critical, raises one alert per episode for the assigned clinician.
+![Architecture: simulator and edge node, API with model and database, clinician dashboard](docs/architecture.png)
 
-## Week by week: what each week's slides added
-
-| Week | Topic | Where it is in the build |
+| Step | Where | What happens |
 |---|---|---|
-| 1–2 | Problem framing, supervised learning, baselines | `src/rules.py`, `src/model.py` (baseline, logistic regression, random forest), `docs/results/first_model.md` |
-| 3 | Unsupervised learning: K-Means, silhouette, DBSCAN, PCA | `tools/patient_clusters.py` → `docs/results/clusters.md` |
-| 4 | IoT data, edge vs cloud cleaning | `simulator/edge.py`, `src/pipeline.py`, `tools/cleaning_check.py` (MAE against the true values) |
-| 5 | Data pipelines, data health, honest charts | `src/pipeline.py` (`data_health`), `dashboard/charts.py` (fixed ranges, gaps shown) |
-| 7 | Scaling: latency percentiles, retries, backoff with jitter | `GET /metrics` (p50/p95/p99), `simulator/run_simulator.py` |
-| 8 | The API as a contract, status codes, load the model once, Docker | `app/main.py`, `docs/api.md`, `app/Dockerfile`, `docker-compose.yml` |
-| 9 | Schema drift, strict contracts, hybrid alerting, observability | `app/contract.py` (app 2.0 adapter, unknown fields 422), safety net and Page/Review levels (`app/alerts.py`), limit reasons and audit, "no oxygen data" flag, alert markers and own range on the chart, `tools/probe_model.py`, one log line per `reading_id` |
-| 10 | Security and privacy | JWT tokens for 15 min with log-out (`app/tokens.py`), roles incl. admin, per-device keys (`src/devicekeys.py`), salted PBKDF2 with 1,000,000 rounds, ID pause after failed log-ins, optional MFA (`app/totp.py`), access log, model fingerprint, `docs/threat-model.md`, `docs/dpia.md`, `tools/research_export.py`, `tools/trust_scorecard.py` |
-| 11 | Responsible AI, fairness, sustainability, regulation | "how sure" on every reading, recall by group on the dashboard, `tools/carbon.py` (SCI), `docs/model_card.md` |
+| 1 | **Simulator** | 20 invented patients send one reading a minute, with deliberate faults (glitches, duplicates, late and missing readings, stuck sensors). |
+| 2 | **Edge node** (the phone) | Blanks impossible values, gives an offline early warning, and buffers readings when the network is down. |
+| 3 | **API** | Checks each reading against a strict contract (`422` if broken), recognises resent copies (`200`, no second alert), and cleans the reading with the same pipeline used in training. |
+| 4 | **Model** | A random forest labels the reading. A safety net always pages for SpO2 < 88, systolic < 90 or glucose < 70. A clinician's own limits can raise a status, never lower it. |
+| 5 | **Alerts** | One alert per episode, escalated if nobody acknowledges it within 15 minutes. |
+| 6 | **Dashboard** | Own patients only, most urgent first, refreshed every 15 seconds. |
 
-Each tool writes its results to `docs/results/` (run with `python tools/<name>.py`).
+More detail: [docs/architecture.md](docs/architecture.md) and the API contract in [docs/api.md](docs/api.md).
 
-## Extra features (beyond the brief)
+## Results
 
-1. **Explain each alert**: the vitals that drove it are shown with their points.
-2. **Edge early warning**: a tiny offline rule on the phone (`simulator/edge.py`).
-3. **Alarm-fatigue control**: one alert per episode, repeat counter, and escalation when unacknowledged.
-4. **Signal-lost indicator** on the dashboard (missing data is shown, not hidden).
-5. **Drift monitoring**: the dashboard's *Model health* card compares the newest readings with the training
-   data, vital by vital, using the Population Stability Index (`src/drift.py`), so a change in the incoming data
-   is noticed before it causes wrong alerts. Also available as `GET /model/health`.
+All numbers are from **simulated** data, measured on 20 test patients the model never saw during training.
 
-## Always-on demo (macOS, optional)
+| Model | Accuracy | Finds Critical readings (recall) | Precision on Critical |
+|---|---|---|---|
+| Always say "Normal" (baseline) | 0.901 | 0.000 | 0.000 |
+| Logistic regression | 0.953 | 0.798 | 0.598 |
+| **Random forest (in use)** | **0.989** | **0.899** | **0.944** |
 
-To keep the dashboard running all the time, with live readings and without VS Code open:
+- Accuracy alone is misleading: a model that never raises an alarm still scores 0.901.
+- Of 168 truly Critical test readings, the forest never called one Normal; 17 were called Warning.
+- Splitting by patient matters. Splitting by random rows lets the same patient appear in training and testing, and inflates accuracy to 0.995.
+
+**Fault test** (150 simulated minutes, 2,929 messages):
+
+| Check | Result |
+|---|---|
+| Server errors | 0 |
+| Resent copies recognised | 123 of 123 |
+| False alerts from glitched readings | 0 |
+| Real Critical episodes alerted | 5 of 5 |
+
+Full results, including recall by patient group and a carbon estimate, are in [docs/results/](docs/results/).
+
+## Run it yourself
+
+You need **Python 3.12 or newer**. On a Mac use `python3` for the first command.
 
 ```bash
-bash deploy/install_macos.sh .env
+python -m venv .venv
+source .venv/bin/activate            # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+cp .env.example .env                 # settings and the demo password
+python -m src.train                  # train and compare the models (writes docs/results/)
+python -m pytest                     # run all the tests
 ```
 
-macOS then starts `deploy/supervisor.py` at every login and restarts it if it stops. The supervisor runs the API and
-the simulator in **live mode** (`LIVE=on`: one reading a minute per patient, stamped with the real UTC clock, with the
-same faults as the tests). It restarts either process if it stops, pulls new commits from GitHub every 5 minutes
-(push, and the site updates itself), and deletes data older than 7 days. It runs from its own clone in
-`~/smart-vitals-service` (logs in `logs/`), so it occupies port 8000: to develop at the same time, start your copy with
-`PORT=8001`. While it is plugged in, the Mac is kept awake; on battery, or with the lid closed, it sleeps and the
-feed pauses (it carries on from the current time when the Mac wakes). Stop it with `launchctl bootout gui/$(id -u)/com.smartvitals.ipms`.
+Then start the system in two terminals:
 
-## Limits you must be honest about
+```bash
+python -m app.main                   # terminal 1: API and dashboard on http://localhost:8000
+python -m simulator.run_simulator    # terminal 2: sends 150 minutes of readings, faults included
+```
 
-- The model probe found that the model under-calls a single abnormal vital when everything else is calm
-  (`docs/results/model_probe.md`): the simulator never made such a patient. The safety net covers the worst cases.
+Open **http://localhost:8000/dashboard/login**. The demo password is the `DEMO_PASSWORD` in your `.env` file.
 
-- Labels come from a points rule, so the model largely re-learns that rule (see `docs/assumptions.md`).
-- Data is simulated; real patients are messier. Metrics say nothing about clinical safety.
-- The Flask development server and SQLite are fine for a prototype, not for a hospital.
-- Docker files were written to the Week 8 pattern but were **not run** while this was built
-  (no Docker in the build environment): run `docker compose up --build` yourself and fix anything it reports.
-- Not a medical device. Not clinically validated.
+| Log in as | Role | Sees |
+|---|---|---|
+| `C01`, `C02`, `C03`, `C04` | Clinician | Their own five patients only |
+| `A01` | Admin | The access log and response times, never vital signs |
 
-## AI use declaration (REQUIRED, complete it yourself)
+<details>
+<summary><b>Other ways to run it</b> (Docker, VS Code, always-on demo)</summary>
 
-The brief and the module guide say AI use must be declared and that you must be able to explain
-every line. Complete `docs/ai-use-declaration.md` truthfully before you submit.
+**Docker:** with Docker Desktop installed, run `docker compose up --build`. The API and the simulator each run in a
+container, and readings are kept in a volume. *(The Docker files follow the Week 8 pattern but have not yet been run on
+this project's build machine.)*
 
-## Sources
+**VS Code:** open the folder, install the recommended extensions, and use **Run and Debug** or **Terminal → Run Task**
+for the API, simulator, training and tests.
 
-NEWS2: Royal College of Physicians (2017) *National Early Warning Score (NEWS) 2*. London: RCP.
-Add every other source you use to `docs/report/references.md` in Harvard style.
+**Always-on demo (macOS):** `bash deploy/install_macos.sh .env` starts the system at every login in **live mode**
+(one reading a minute per patient on the real clock). It restarts anything that stops, pulls new commits from GitHub
+every 5 minutes, and deletes data older than 7 days. It uses port 8000, so start a development copy with `PORT=8001`.
+Stop it with `launchctl bootout gui/$(id -u)/com.smartvitals.ipms`.
+
+The API listens on this computer only (`127.0.0.1`). Set `HOST=0.0.0.0` to open it to your network.
+</details>
+
+## Project layout
+
+| Folder | What is inside |
+|---|---|
+| [`simulator/`](simulator/) | The wearable feed with deliberate faults, and the edge node |
+| [`src/`](src/) | Labelling rules, risk groups, cleaning pipeline, models, training, drift monitoring |
+| [`app/`](app/) | The API: contract, de-duplication, classification, alerts, limits, log-in, tokens, storage |
+| [`dashboard/`](dashboard/) | Clinician pages and trend charts |
+| [`tools/`](tools/) | Analysis scripts: fault report, fairness scorecard, carbon, clustering, model probe |
+| [`tests/`](tests/) | 143 automated tests, traced to the requirements |
+| [`notebooks/`](notebooks/) | Three notebooks: first model, data pipeline, fault test and timing |
+| [`deploy/`](deploy/) | The always-on macOS service |
+| [`docs/`](docs/) | Design, decisions, results and evidence (see below) |
+
+## Security and privacy
+
+- **Log-in:** passwords hashed with PBKDF2 (1,000,000 rounds, own salt per account); an ID is paused for 15 minutes after 5 failed attempts; optional two-factor codes (TOTP).
+- **Tokens:** signed API tokens expire after 15 minutes and are cancelled at log-out.
+- **Least privilege:** clinicians see only their own patients; each device has its own key and can only send for its own patient; the admin sees the access log but no vital signs.
+- **Integrity:** the model file's fingerprint (SHA-256) is checked before it is loaded, so a swapped file is refused.
+- **Privacy:** no names are stored; the research export is k-anonymous. See [docs/threat-model.md](docs/threat-model.md) and [docs/dpia.md](docs/dpia.md).
+
+## Testing
+
+```bash
+python -m pytest            # or: python tools/run_tests.py
+```
+
+143 tests, grouped T1–T22 and traced to the brief's requirements R1–R11 in [docs/test-plan.md](docs/test-plan.md).
+They cover the API, alerts, access control, fault handling, the edge node, charts, drift, security and the analysis tools.
+
+<details>
+<summary><b>Week by week: what each module topic added</b></summary>
+
+| Week | Topic | Where it is |
+|---|---|---|
+| 1–2 | Problem framing, supervised learning, baselines | `src/rules.py`, `src/model.py`, `docs/results/first_model.md` |
+| 3 | Unsupervised learning: k-means, silhouette, DBSCAN, PCA | `tools/patient_clusters.py` → `docs/results/clusters.md` |
+| 4 | IoT data, edge vs cloud cleaning | `simulator/edge.py`, `src/pipeline.py`, `tools/cleaning_check.py` |
+| 5 | Data pipelines, data health, honest charts | `src/pipeline.py`, `dashboard/charts.py` |
+| 7 | Scaling: latency percentiles, retries with backoff | `GET /metrics` (p50/p95/p99), `simulator/run_simulator.py` |
+| 8 | The API as a contract, status codes, Docker | `app/main.py`, `docs/api.md`, `docker-compose.yml` |
+| 9 | Schema drift, strict contracts, hybrid alerting | `app/contract.py`, safety net in `app/alerts.py`, `tools/probe_model.py` |
+| 10 | Security and privacy | `app/tokens.py`, `src/devicekeys.py`, `app/totp.py`, `tools/research_export.py` |
+| 11 | Responsible AI, fairness, sustainability | model confidence, `tools/trust_scorecard.py`, `tools/carbon.py`, `docs/model_card.md` |
+
+</details>
+
+## Documentation
+
+| Document | What it covers |
+|---|---|
+| [Architecture](docs/architecture.md) · [API contract](docs/api.md) | How the parts fit and talk to each other |
+| [Decisions (ADRs)](docs/adr/) | Model choice, edge/cloud split, API and containers |
+| [Assumptions](docs/assumptions.md) | Every assumption the code makes (A1–A22) |
+| [Results](docs/results/) | Model comparison, fault report, fairness, carbon, clustering, model probe |
+| [Model card](docs/model_card.md) | What the model is for, how it was tested, where it fails |
+| [Test plan](docs/test-plan.md) · [Requirements checklist](docs/requirements-checklist.md) | Evidence for each requirement |
+| [Threat model](docs/threat-model.md) · [DPIA](docs/dpia.md) · [Ethics checklist](docs/ethics-security-checklist.md) | Security, privacy and ethics |
+
+## Limits
+
+- **Simulated data and rule-made labels.** The labels come from a points rule inspired by NEWS2, so the model largely re-learns that rule. The scores say nothing about clinical safety.
+- **Blind spot.** The model under-calls a single abnormal vital when everything else is calm ([model probe](docs/results/model_probe.md)); the safety net covers the most dangerous cases.
+- **Prototype stack.** SQLite, the Flask development server and plain HTTP are fine for a demo, not for a hospital.
+- **Alerts stay on the dashboard.** There is no SMS, email or push notification.
+- Not a medical device and not clinically validated.
+
+## About
+
+Built by **Alessio Akabuogu** for CMS22301 Intelligent Systems and Emerging Technologies at Ravensbourne University London.
+An AI coding assistant helped build and test parts of this repository; [docs/ai-use-declaration.md](docs/ai-use-declaration.md)
+records exactly where. For the student's own to-do list, see [START_HERE.md](START_HERE.md).
+
+**Main source:** Royal College of Physicians (2017) *National Early Warning Score (NEWS) 2*. London: RCP.
