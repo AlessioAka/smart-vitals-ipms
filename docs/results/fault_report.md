@@ -6,10 +6,10 @@ Same 20 simulated patients, 150 simulated minutes, seed 11. Numbers are from SIM
 
 - messages sent: 2929; server errors (5xx): 0
 - resent copies: 123; answered `200 duplicate`: 123
-- alerts raised: 5; alerts sharing a reading_id: 0
+- alerts raised: 10; alerts sharing a reading_id: 0
 - false alerts caused by a glitched reading of a healthy patient: 0
 - glitched readings refused with 422: 0 of 32
-- on-time truly-Critical readings labelled Critical: 68 of 71
+- on-time truly-Critical readings labelled Critical: 69 of 71
 - true Critical episodes with an alert for that patient (within the episode +10 min): 5 of 5
 
 | fault | HTTP | outcome | messages |
@@ -25,10 +25,10 @@ Same 20 simulated patients, 150 simulated minutes, seed 11. Numbers are from SIM
 
 - messages sent: 2929; server errors (5xx): 0
 - resent copies: 123; answered `200 duplicate`: 122
-- alerts raised: 5; alerts sharing a reading_id: 0
+- alerts raised: 10; alerts sharing a reading_id: 0
 - false alerts caused by a glitched reading of a healthy patient: 0
 - glitched readings refused with 422: 32 of 32
-- on-time truly-Critical readings labelled Critical: 67 of 70
+- on-time truly-Critical readings labelled Critical: 68 of 70
 - true Critical episodes with an alert for that patient (within the episode +10 min): 5 of 5
 
 | fault | HTTP | outcome | messages |

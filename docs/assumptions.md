@@ -11,7 +11,7 @@ agree.** Add your own, and reword them in your report. Each has an ID so you can
 | A4 | Critical = 6+ points; Warning = 3–5 points or any single vital worth 3; else Normal. Diastolic and glucose bands are my own additions. | `src/rules.py::label` |
 | A5 | **Glucose is monitored only for patients with diabetes**; for others it is empty (not zero). | `simulator/generator.py` |
 | A6 | Risk group = points from conditions (arrhythmia 2, diabetes 1, hypertension 1) plus age (65+: 1, 75+: 2); 4+ High, 2–3 Medium, else Low. | `src/rules.py::risk_group` |
-| A7 | One shared **device key** authenticates all simulated devices. A real system needs a key or certificate per device. | `app/auth.py` |
+| A7 | Each simulated device has **its own key**, made from one master `DEVICE_KEY` in `.env` (HMAC-SHA256 of the patient ID), and may only send for its own patient. A real system would issue keys or certificates from a device-management service and be able to revoke one device. | `src/devicekeys.py`, `app/auth.py` |
 | A8 | All demo clinicians share one **demo password** from `.env`. Never do this for real. | `app/db.py::init_db` |
 | A9 | A reading measured **more than 15 minutes before** the newest stored reading is *late*: stored, classified and shown, but **it does not page the clinician** (the moment has passed). Trade-off: a late Critical is not alerted. | `app/alerts.py::is_late` |
 | A10 | **One alert per episode**: a repeat Critical within 10 minutes of an unacknowledged alert only raises its repeat counter. An alert unacknowledged for 15 minutes is shown as escalated. ("Now" is the newest reading from any patient, so an alert still escalates if that patient's sensor goes silent.) | `app/alerts.py` |
